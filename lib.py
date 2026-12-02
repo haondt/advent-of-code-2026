@@ -1,5 +1,4 @@
 from __future__ import annotations
-from _typeshed import SupportsRichComparison
 from collections.abc import Callable, Generator, Iterable
 from typing import Any, override
 import heapq
@@ -181,10 +180,10 @@ ALL_DIRECTIONS = [
 ]
 
 
-class Heap[T: SupportsRichComparison]():
+class Heap[T]():
     def __init__(self, initial: list[T] | None = None):
         self._heap: list[T] = initial or []
-        heapq.heapify(self._heap)
+        heapq.heapify(self._heap)  # pyright: ignore[reportArgumentType]
 
     def peek(self):
         if len(self._heap) == 0:
@@ -194,11 +193,11 @@ class Heap[T: SupportsRichComparison]():
     def __len__(self):
         return len(self._heap)
 
-    def pop(self):
-        return heapq.heappop(self._heap)
+    def pop(self) -> T:
+        return heapq.heappop(self._heap)  # pyright: ignore[reportArgumentType]
 
     def push(self, value: T):
-        return heapq.heappush(self._heap, value)
+        return heapq.heappush(self._heap, value)  # pyright: ignore[reportArgumentType]
 
 class DijkstraNode[T]:
     def __init__(self, value: T, distance: int | None = None):
