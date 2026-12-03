@@ -3,7 +3,82 @@ from collections.abc import Callable, Generator, Iterable
 from typing import Any, override
 import heapq
 import math
+import yaml
 
+class Case:
+    def __init__(self, case_number: int, case_yaml: dict[str, Any]):
+        self.case_number: int = case_number
+        self.is_primary: bool = case_yaml.get('primary', False)
+        self.input: str = case_yaml['input']
+        self.answer_p1: str | None = None
+        self.answer_p2: str | None = None
+        if 'answers' in case_yaml:
+            answers = case_yaml['answers']
+            if 'p1' in answers:
+                self.answer_p1 = str(answers['p1'])
+            if 'p2' in answers:
+                self.answer_p2 = str(answers['p2'])
+
+    def submit(self, p1: Callable[[str], Any] | None = None, p2: Callable[[str], Any] | None = None):
+        answer_p1: Any | None = None
+        if p1 is not None:
+            answer_p1 = p1(self.input)
+        answer_p2: Any | None = None
+        if p2 is not None:
+            answer_p2 = p2(self.input)
+        self.submit_answer(answer_p1, answer_p2)
+
+    def submit_answer(self, answer_p1: Any | None = None, answer_p2: Any | None = None):
+        if self.is_primary:
+            print('Case', self.case_number, '(primary)')
+        else:
+            print('Case', self.case_number)
+        p1_result: str | None = None
+        p2_result: str | None = None
+
+        if answer_p1 is not None:
+            if self.answer_p1 is None:
+                p1_result = f"  Part 1: [?] Submitted {answer_p1}"
+            elif self.answer_p1 == str(answer_p1):
+                p1_result = f"  Part 1: [✓] Expected {self.answer_p1}, submitted {answer_p1}"
+            else:
+                p1_result = f"  Part 1: [x] Expected {self.answer_p1}, submitted {answer_p1}"
+        if p1_result is not None:
+            print(p1_result)
+
+        if answer_p2 is not None:
+            if self.answer_p2 is None:
+                p2_result = f"  Part 2: [?] Submitted {answer_p2}"
+            elif self.answer_p2 == str(answer_p2):
+                p2_result = f"  Part 2: [✓] Expected {self.answer_p2}, submitted {answer_p2}"
+            else:
+                p2_result = f"  Part 2: [x] Expected {self.answer_p2}, submitted {answer_p2}"
+        if p2_result is not None:
+            print(p2_result)
+
+        print('')
+
+def read_cases() -> list[Case]:
+    '''
+        expects a cases.yaml with the structure:
+
+        - input: |-
+            input text
+            for the question
+          # everything below is optional
+          answers:
+            p1: 1
+            p2: 1
+          primary: true
+    '''
+    with open('cases.yaml') as f:
+        cases = yaml.safe_load(f)
+        return [Case(i, c) for i, c in enumerate(cases)]
+
+def submit(p1: Callable[[str], Any] | None = None, p2: Callable[[str], Any] | None = None):
+    cases = read_cases()
+    for case in cases:
+        case.submit(p1, p2)
 
 def read() -> str:
     '''
@@ -19,6 +94,7 @@ def read_lines() -> list[str]:
     lines = []
     with open('input.txt') as f:
         for line in f:
+            line = line.strip()
             if len(line) > 0:
                 lines.append(line.strip())
     return lines
@@ -73,6 +149,10 @@ class Point:
 
     def __rmul__(self, scalar: int) -> Point:
         return self.__mul__(scalar)
+
+    def __iter__(self):
+        yield self.x
+        yield self.y
 
 class Grid[T]:
     def __init__(self, cells: list[list[T]]):
@@ -130,6 +210,11 @@ class Grid[T]:
             for x in range(self._width):
                 yield (Point(x, y), self._cells[self._height - 1 - y][x])
 
+    def __iter__(self) -> Generator[Point]:
+        for y in range(self._height):
+            for x in range(self._width):
+                yield Point(x, y)
+
     @override
     def __str__(self):
         rows = [''.join([str(cell) for cell in row]) for row in self._cells]
@@ -152,12 +237,13 @@ class Grid[T]:
         return point.y >= 0 and point.y < self._height and point.x >= 0 and point.x < self._width
 
     def first(self, value: T) -> Point:
-        for y in range(self._height):
-            for x in range(self._width):
-                point = Point(x, y)
-                if self.cell(point) == value:
-                    return point
+        for point, cell in self.enumerate():
+            if cell == value:
+                return point
         raise KeyError(f"Could not find cell with value {value}")
+
+    def filter(self, filter: Callable[[T], bool]) -> list[Point]:
+        return [p for p, c in self.enumerate() if filter(c)]
 
 
 
