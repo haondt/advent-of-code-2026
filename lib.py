@@ -1,9 +1,14 @@
 from __future__ import annotations
+import atexit
 from collections.abc import Callable, Generator, Iterable
+from enum import StrEnum
+from functools import cache, cached_property
 from typing import Any, override
 import heapq
 import math
 import yaml
+import curses
+import time
 
 class Case:
     def __init__(self, case_number: int, case_yaml: dict[str, Any]):
@@ -357,3 +362,135 @@ class Dijkstra[T]:
 
             current.is_visited = True
         return map
+
+class Color(StrEnum):
+    GREEN = 'green'
+    RED = 'red'
+
+class Display:
+    def __init__(self):
+        self._started: bool = False
+        self._paused: bool = False
+        self._stdscr_ref: curses.window | None = None
+        self._color_pairs: dict[Color, tuple[int,int]] = {
+            Color.RED: (1, curses.COLOR_RED),
+            Color.GREEN: (2, curses.COLOR_GREEN),
+        }
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self):
+        self.stop()
+
+    @property
+    def is_paused(self):
+        return self._paused
+
+    def pause(self):
+        self._paused = True
+
+
+    def resume(self):
+        self._paused = False
+
+    def _curses_color_pair(self, color: Color):
+        return curses.color_pair(self._color_pairs[color][0])
+
+    def start(self):
+        if self._started:
+            return
+
+        self._started = True
+        try:
+            self._stdscr_ref = curses.initscr()
+            curses.curs_set(False)
+            curses.set_escdelay(25)
+            curses.noecho()
+            curses.cbreak()
+            self._stdscr_ref.keypad(True)
+            try:
+                curses.start_color()
+                curses.use_default_colors()
+                for color, pair_data in self._color_pairs.items():
+                    pair_number, curses_color = pair_data
+                    curses.init_pair(pair_number, curses_color, -1)
+            except:
+                pass
+        except:
+            self.stop()
+            raise
+
+    def stop(self):
+        self._paused = False
+        if not self._started:
+            return
+        if self._stdscr_ref is not None:
+            self._stdscr_ref.keypad(False)
+            self._stdscr_ref = None
+        curses.curs_set(True)
+        curses.echo()
+        curses.nocbreak()
+        try:
+            curses.endwin()
+        except:
+            pass
+
+    @property
+    def _win(self):
+        assert self._stdscr_ref
+        return self._stdscr_ref
+
+    @property
+    def _inert(self):
+        return self._paused or not self._started
+
+    @property
+    def is_inert(self):
+        return self._inert
+
+    def clear(self):
+        if self._inert:
+            return
+        self._win.clear()
+    def clear_line(self, y: int):
+        if self._inert:
+            return
+        self._win.move(self.size.y - y - 1, 0)
+        self._win.clrtoeol()
+
+    def addstr(self, point: Point, s: str, color: Color | None = None):
+        if self._inert:
+            return
+        if color is None:
+            self._win.addstr(self.size.y - point.y - 1, point.x, s)
+        else:
+            self._win.addstr(self.size.y - point.y - 1, point.x, s, self._curses_color_pair(color))
+
+    def flush(self):
+        if self._inert:
+            return
+        self._win.refresh()
+
+    def wait_for_enter(self):
+        if self._inert:
+            return
+        while self._win.getch() not in (curses.KEY_ENTER, 10, 13):
+            pass
+
+    def wait_seconds(self, seconds: float):
+        if self._inert:
+            return
+        time.sleep(seconds)
+
+    @cached_property
+    def size(self) -> Point:
+        if self._inert:
+            return Point(0, 0)
+        y, x = self._win.getmaxyx()
+        return Point(x, y)
+
+display = Display()
+def _cleanup():
+    display.stop()
+atexit.register(_cleanup)

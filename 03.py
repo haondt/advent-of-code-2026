@@ -1,11 +1,6 @@
 from lib import Grid, Point
 import lib
 
-def find_right_corners(grid: Grid[str], top_left: Point) -> list[Point]:
-    for x in range(top_left.x, grid.width):
-        print(x)
-    return []
-
 def p1(inp: str):
     grid: Grid[str] = Grid.from_string(inp)
 
